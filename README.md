@@ -1,61 +1,94 @@
-# Nexora
+# Nexora: Smart AI-Driven Reverse Proxy
 
-**Nexora** is a security orchestration platform for web application traffic inspection, WAF rule management, IDS/IPS monitoring, compression/deduplication controls, and secure authenticated access.
+**Nexora** is a security-focused reverse proxy with AI-driven intelligence. It sits in front of your web applications, inspects every request, blocks malicious traffic with WAF and IDS/IPS controls, and uses an AI inference service to make smarter decisions about traffic compression and optimization, all managed from a single admin dashboard.
 
-This repository combines a React frontend, an Express/SQLite backend, and a Go-based security proxy with Suricata integration.
+It combines a Go-based security proxy, Suricata for network-level detection, a Python AI inference service, an Express/SQLite management backend, and a React frontend.
+
+**Live demo:** https://nexora-pied-chi.vercel.app/
 
 ---
 
 ## The problem
 
-Modern security stacks often require multiple tools and siloed dashboards for firewall rules, IDS/IPS events, traffic monitoring, and policy enforcement. That makes it hard to manage attack surface, block malicious traffic reliably, and maintain a secure operations workflow.
+Securing and accelerating web traffic usually means stitching together several separate tools: a reverse proxy for routing, a WAF for application-layer protection, an IDS/IPS for network threats, and a monitoring stack to see what is happening. Each has its own configuration and its own dashboard, and static rules alone struggle to adapt to the traffic they see.
 
-Nexora brings these capabilities together with:
+Nexora brings these together in one platform:
 
-- centralized rule and policy management
-- secure access control for administrators and users
-- real-time request logging and analytics
-- integration with a Go security proxy and Suricata for network-level detection and blocking
+- one reverse proxy that terminates TLS, filters requests, and actively blocks attacks
+- centralized WAF and IDS/IPS rule management
+- AI-driven decisions that adapt compression and optimization to the traffic
+- real-time logging, analytics, and alerting in a single place
 
 ---
 
 ## What it does
 
-Nexora provides:
-
-- User authentication, admin/user roles, and secure session handling
-- Admin dashboards for firewall, IDS/IPS, proxy, compression, and deduplication management
-- Detailed request logging and traffic analytics
-- Integration with a Go security proxy for TLS termination, request filtering, and active blocking
-- Support for Suricata alert ingestion and enrichment
-- Configurable deployment through environment variables and secure internal service tokens
+- **Reverse proxying with TLS termination:** the Go security proxy receives public traffic, inspects it, and forwards clean requests to your backend services.
+- **WAF protection:** request filtering driven by configurable WAF rules, managed from the admin dashboard.
+- **IDS/IPS with Suricata:** Suricata rules and alerts are ingested and enriched, with support for active blocking.
+- **AI-driven optimization:** an AI inference service (`services/ai-compression-service`) helps decide how traffic is compressed, working alongside a deduplication cache to reduce bandwidth and latency.
+- **Monitoring and analytics:** request logs, traffic analytics, alerts, and Prometheus/Grafana dashboards give visibility into both security events and performance.
+- **Access control:** JWT authentication with separate admin and user roles.
 
 ---
 
 ## Features
 
-### Security operations
+### Security
 
-- Admin-managed firewall and WAF rule controls
-- IDS/IPS event monitoring and rule status handling
-- Compression and deduplication management for traffic optimization
-- Proxy settings and secure request forwarding
-- Real-time request log search, export, and analytics
+- WAF rule management with a rules API and import/export tooling
+- IDS/IPS rule and alert management backed by Suricata
+- Active request blocking at the proxy layer
+- Rate limiting, Helmet security headers, and CORS controls on the backend
+- Secure internal service communication using a shared internal API token
+
+### AI and optimization
+
+- AI inference service for compression decisions
+- Deduplication cache in the Go proxy to avoid redundant transfers
+- Admin controls for compression and deduplication behavior
+
+### Operations and visibility
+
+- Real-time request logging with search and export
+- Traffic analytics and security alerts
+- User-facing dashboard, alerts, and traffic log views
+- Admin user management with audit logging
+- Prometheus and Grafana monitoring stack, plus k6 load-testing scripts
 
 ### User and admin workflows
 
-- Signup / login flows with JWT authentication
-- Role-based access for admin and standard users
-- Admin user management and audit logging
+- Signup and login with JWT sessions
+- Role-based access for admins and standard users
 - Protected routes across the React application
+- Admin proxy management, alert management, and user management screens
 
-### Deployment & architecture
+---
 
-- React + Vite frontend served locally on port 3000 in development
-- Node.js Express backend on port 3001
-- SQLite database for user, audit, and log persistence
-- Go security proxy in `security-proxy/` for external traffic handling
-- Suricata integration under `services/suricata/` for IDS/IPS event feeds
+## Architecture
+
+```
+                 Internet
+                    │
+                    ▼
+        ┌───────────────────────┐
+        │  Go Security Proxy    │  TLS termination, WAF filtering,
+        │  (security-proxy/)    │  active blocking, dedup cache
+        └───────┬───────┬───────┘
+                │       │
+      ┌─────────┘       └──────────┐
+      ▼                            ▼
+┌──────────────┐          ┌────────────────────┐
+│  Suricata    │          │  AI Compression    │
+│  IDS/IPS     │          │  Inference Service │
+└──────┬───────┘          └────────────────────┘
+       │ alerts
+       ▼
+┌──────────────────────────┐       ┌─────────────────────┐
+│  Express + SQLite Backend│◄─────►│  React Frontend     │
+│  (server/)               │       │  (frontend/)        │
+└──────────────────────────┘       └─────────────────────┘
+```
 
 ---
 
@@ -65,9 +98,28 @@ Nexora provides:
 |---|---|
 | Frontend | React 18, TypeScript, Vite |
 | Backend | Node.js, Express, SQLite |
-| Proxy | Go |
-| Security | Helmet, express-rate-limit, JWT, CORS |
-| Monitoring | Request logging, SSE / event streaming |
+| Security proxy | Go |
+| AI service | Python (inference service) |
+| IDS/IPS | Suricata |
+| Security middleware | Helmet, express-rate-limit, JWT, CORS |
+| Monitoring | Prometheus, Grafana, k6, SSE event streaming |
+
+---
+
+## Project structure
+
+```
+frontend/                 React application (dashboards, login, admin views)
+server/                   Express backend, routes, middleware, SQLite setup
+security-proxy/           Go reverse proxy, TLS termination, dedup cache
+services/
+  ai-compression-service/ AI inference service for compression decisions
+  firewall/               WAF rules
+  suricata/               Suricata config, rules, and integration service
+  perf/                   k6 tests, Prometheus, and Grafana dashboards
+scripts/                  Helper scripts (admin bootstrap, client rules API)
+docs/                     Deployment guides and architecture notes
+```
 
 ---
 
@@ -75,16 +127,17 @@ Nexora provides:
 
 ### Prerequisites
 
-- Node.js 18+
-- npm
-- Go 1.20+ (for the security proxy)
-- Optional: Suricata for IDS/IPS integration
+- Node.js 18+ and npm
+- Go 1.20+ (security proxy)
+- Python 3.9+ (AI compression service)
+- Optional: Suricata (IDS/IPS integration)
+- Optional: Docker (monitoring stack)
 
-### 1. Clone the repo
+### 1. Clone the repository
 
 ```bash
-git clone <repo-url>
-cd nexora
+git clone https://github.com/fatimasalmane4/Nexora---Smart-AI-driven-Reverse-Proxy.git
+cd Nexora---Smart-AI-driven-Reverse-Proxy
 ```
 
 ### 2. Install dependencies
@@ -93,89 +146,90 @@ cd nexora
 npm install
 ```
 
-### 3. Configure environment
-
-Copy the example production environment file and update the values for your deployment:
+### 3. Configure the environment
 
 ```bash
 cp .env.production.example .env
 ```
 
-Important settings:
+Key settings:
 
-- `JWT_SECRET` — strong secret for signing tokens
-- `INTERNAL_API_TOKEN` — shared token used between backend and proxy
-- `SECURITY_PROXY_URL` / `BACKEND_URL` — internal service URLs
-- `TLS_CERT` / `TLS_KEY` — paths to proxy TLS certificates
+| Variable | Purpose |
+|---|---|
+| `JWT_SECRET` | Strong secret used to sign auth tokens |
+| `INTERNAL_API_TOKEN` | Shared token between the backend and the proxy |
+| `SECURITY_PROXY_URL` / `BACKEND_URL` | Internal service URLs |
+| `TLS_CERT` / `TLS_KEY` | Paths to the proxy's TLS certificate and key |
 
 ---
 
 ## Running locally
 
-### Start the backend
+### Backend
 
 ```bash
 npm run server
 ```
 
-This starts the Express backend on `http://localhost:3001`.
+Starts the Express backend on `http://localhost:3001`.
 
-### Start the frontend
+### Frontend
 
 ```bash
 npm run dev
 ```
 
-This starts the Vite app on `http://localhost:3000` and proxies `/api` to the backend.
+Starts the Vite app on `http://localhost:3000` and proxies `/api` to the backend.
 
-### Start the Go security proxy
-
-Build and run the proxy from `security-proxy/`:
+### Security proxy
 
 ```bash
 cd security-proxy
 go run main.go
 ```
 
-If you want a production-style build, use:
+For a production-style build:
 
 ```bash
 go build -o nexora-security-proxy ./main.go
 ```
 
----
+### AI compression service
 
-## Project structure
+```bash
+cd services/ai-compression-service
+python inference_service.py
+```
 
-- `frontend/` — React application source code and static assets
-- `server/` — Express backend, routes, middleware, SQLite database setup
-- `security-proxy/` — Go proxy and TLS termination code
-- `services/` — supporting services, Suricata, firewall tooling, performance tools, and auxiliary utilities
-- `scripts/` — repository helper scripts such as admin bootstrap and API tooling
-- `docs/` — deployment guides, architecture notes, and project documentation
+### Monitoring stack (optional)
+
+```bash
+cd services/perf
+docker compose -f docker-compose-monitoring.yml up -d
+```
+
+This starts Prometheus and Grafana with the bundled Nexora dashboard.
 
 ---
 
 ## Usage
 
-Live demo: https://nexora-pied-chi.vercel.app/
-
 1. Open the app at `http://localhost:3000`
 2. Register or log in
-3. Use admin dashboards to manage firewall, IDS/IPS, proxy, and traffic policies
-4. View request logs, analytics, and security events
+3. As an admin, manage WAF rules, IDS/IPS settings, proxy configuration, and compression/deduplication
+4. Review request logs, analytics, and security alerts
+5. Watch performance in Grafana, or load-test with the k6 scripts in `services/perf/`
 
 ---
 
-## Notes
+## Security notes
 
-- Do not expose the Node.js backend directly to the public internet in production.
-- Keep `INTERNAL_API_TOKEN` and `JWT_SECRET` private.
-- Use proper TLS certificates for the Go security proxy.
-- After bootstrap admin creation, disable or remove the bootstrap password variables.
+- Never expose the Node.js backend directly to the public internet; route traffic through the Go security proxy.
+- Keep `INTERNAL_API_TOKEN` and `JWT_SECRET` private, and never commit `.env` files.
+- Use valid TLS certificates for the security proxy in production.
+- After creating the bootstrap admin account, remove the bootstrap password variables.
 
 ---
 
-## License
 
 This project is released under the MIT License. See `LICENSE` for details.
